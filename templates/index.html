@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Sentiment Scraper Bot - X & TikTok</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link href="https://cdn.jsdelivr.com/npm/bootstrap-icons@1.10.0/font/bootstrap-icons.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.0/font/bootstrap-icons.css" rel="stylesheet">
     <style>
         body { background-color: #f8f9fa; }
         .card { border-radius: 10px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); }
@@ -13,10 +13,12 @@
         .result-card { margin-top: 20px; }
         .file-link { margin-right: 10px; }
         #loading { display: none; }
-    </style</head>
+        textarea { font-family: monospace; font-size: 12px; }
+    </style>
+</head>
 <body>
     <div class="container py-5">
-        <div class deployrow mb-4">
+        <div class="row mb-4">
             <div class="col-12 text-center">
                 <h1 class="mb-2"><i class="bi bi-cloud-download"></i> Sentiment Scraper Bot</h1>
                 <p class="text-muted">Scraping publik dari X & TikTok untuk dataset analisis sentimen</p>
@@ -29,9 +31,14 @@
                     <div class="card-body p-4">
                         <form id="scrapeForm">
                             <div class="mb-3">
+                                <label for="url" class="form-label fw-bold">URL Video/Tweet (opsional, untuk scrape komentar langsung)</label>
+                                <input type="text" class="form-control" id="url" name="url" placeholder="https://www.tiktok.com/@user/video/123">
+                                <div class="form-text">Jika diisi, keyword diabaikan dan hanya komentar dari URL ini yang diambil.</div>
+                            </div>
+
+                            <div class="mb-3">
                                 <label for="keyword" class="form-label fw-bold">Keyword / Tema</label>
-                                <input type="text" class="form-control" id="keyword" name="keyword" value="prabowo dicuekin" placeholder="Contoh: prabowo dicuekin" required>
-                                <div class="form-text">Masukkan tema atau judul yang ingin dicari</div>
+                                <input type="text" class="form-control" id="keyword" name="keyword" value="prabowo dicuekin" placeholder="Contoh: prabowo dicuekin">
                             </div>
 
                             <div class="row mb-3">
@@ -44,14 +51,30 @@
                                     </select>
                                 </div>
                                 <div class="col-md-6">
-                                    <label for="max_posts" class="form-label fw-bold">Jumlah Post per Platform</label>
-                                    <input type="number" class="form-control" id="max_posts" name="max_posts" value="50" min="10" max="200">
+                                    <label for="max_posts" class="form-label fw-bold">Jumlah Post/Komentar</label>
+                                    <input type="number" class="form-control" id="max_posts" name="max_posts" value="30" min="1" max="500">
                                 </div>
                             </div>
 
                             <div class="mb-3 form-check">
                                 <input type="checkbox" class="form-check-input" id="include_comments" name="include_comments">
-                                <label class="form-check-label" for="include_comments">Ambil komentar (eksperimental)</label>
+                                <label class="form-check-label" for="include_comments">Ambil komentar saat search (eksperimental)</label>
+                            </div>
+
+                            <div class="mb-3">
+                                <label for="tiktok_cookies" class="form-label fw-bold">TikTok Cookies (paste JSON dari Cookie-Editor)</label>
+                                <textarea class="form-control" id="tiktok_cookies" name="tiktok_cookies" rows="3" placeholder='[{"name":"...","value":"...","domain":".tiktok.com",...}]'></textarea>
+                            </div>
+
+                            <div class="mb-3">
+                                <label for="x_cookies" class="form-label fw-bold">X Cookies (paste JSON dari Cookie-Editor)</label>
+                                <textarea class="form-control" id="x_cookies" name="x_cookies" rows="3" placeholder='[{"name":"...","value":"...","domain":".x.com",...}]'></textarea>
+                            </div>
+
+                            <div class="mb-3">
+                                <label for="extension_zip" class="form-label fw-bold">Extension (zip, opsional, session-only)</label>
+                                <input type="file" class="form-control" id="extension_zip" name="extension_zip" accept=".zip">
+                                <div class="form-text">Upload extension zip (mis. NopeCHA). Dipakai hanya untuk session ini, dihapus setelah selesai.</div>
                             </div>
 
                             <button type="submit" class="btn btn-primary w-100 py-2">
@@ -94,39 +117,28 @@
     <script>
         document.getElementById('scrapeForm').addEventListener('submit', async function(e) {
             e.preventDefault();
-            
+
             const formData = new FormData(this);
-            const data = {
-                keyword: formData.get('keyword'),
-                platform: formData.get('platform'),
-                max_posts: parseInt(formData.get('max_posts')),
-                include_comments: formData.get('include_comments') === 'on'
-            };
-            
+
             document.getElementById('loading').style.display = 'block';
             document.getElementById('result').style.display = 'none';
-            
+
             try {
                 const response = await fetch('/api/scrape', {
                     method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                    },
-                    body: JSON.stringify(data)
+                    body: formData
                 });
-                
+
                 const result = await response.json();
-                
+
                 document.getElementById('loading').style.display = 'none';
-                
+
                 if (result.success) {
-                    document.getElementById('resultMessage').innerHTML = 
-                        `Berhasil mengumpulkan <strong>${result.count}</strong> postingan untuk keyword "<strong>${data.keyword}</strong>"`;
+                    document.getElementById('resultMessage').innerHTML =
+                        `Berhasil mengumpulkan <strong>${result.count}</strong> data untuk "<strong>${result.keyword}</strong>"`;
                     document.getElementById('csvLink').href = '/download/' + result.csv_file;
                     document.getElementById('jsonLink').href = '/download/' + result.json_file;
                     document.getElementById('result').style.display = 'block';
-                    
-                    // Scroll to result
                     document.getElementById('result').scrollIntoView({ behavior: 'smooth' });
                 } else {
                     alert('Error: ' + result.error);

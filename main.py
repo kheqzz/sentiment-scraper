@@ -32,16 +32,94 @@ Examples:
         '''
     )
     
-    parser.add_argument('--keyword', '-k', required=True, help='Keyword or theme to search for')
+    parser.add_argument('--keyword', '-k', help='Keyword or theme to search for')
     parser.add_argument('--platform', '-p', choices=['x', 'tiktok', 'both'], default='both', help='Platform to scrape (default: both)')
     parser.add_argument('--max', '-m', type=int, default=100, help='Maximum number of posts per platform (default: 100)')
     parser.add_argument('--include-comments', action='store_true', help='Include comments (experimental)')
     parser.add_argument('--headless', action='store_true', default=True, help='Run in headless mode (default: True)')
     parser.add_argument('--no-headless', dest='headless', action='store_false', help='Run with browser visible')
+    parser.add_argument('--storage-state', help='Path to Playwright storage_state JSON (logged-in session cookies)')
+    parser.add_argument('--save-session', choices=['x', 'tiktok'], help='Open a browser to log in manually and save storage_state to --storage-state path')
     parser.add_argument('--output', '-o', help='Custom output filename')
+    parser.add_argument('--convert-cookies', help='Convert a Cookie-Editor JSON export into a Playwright storage_state file (use with --storage-state output path)')
+    parser.add_argument('--url', help='Direct video/tweet URL to scrape comments only (skips keyword search)')
+    parser.add_argument('--extension-dir', help='Path to unpacked browser extension dir (e.g. NopeCHA automation build)')
     
     args = parser.parse_args()
+
+    if not args.save_session and not args.convert_cookies and not args.keyword and not args.url:
+        parser.error("--keyword/-k is required unless --save-session, --convert-cookies, or --url is used")
+
+    if args.convert_cookies:
+        import json
+        src = json.load(open(args.convert_cookies))
+        # Accept either a list of cookies or a dict with 'cookies'
+        cookies_in = src.get('cookies', src) if isinstance(src, dict) else src
+        out_cookies = []
+        for c in cookies_in:
+            out_cookies.append({
+                'name': c.get('name'),
+                'value': c.get('value'),
+                'domain': c.get('domain'),
+                'path': c.get('path', '/'),
+                'expires': c.get('expirationDate', c.get('expires', -1)),
+                'httpOnly': c.get('httpOnly', False),
+                'secure': c.get('secure', False),
+                'sameSite': {'no_restriction': 'None', 'lax': 'Lax', 'strict': 'Strict'}.get(str(c.get('sameSite', 'lax')).lower(), 'Lax'),
+            })
+        target = args.storage_state or 'x_session.json'
+        json.dump({'cookies': out_cookies, 'origins': []}, open(target, 'w'))
+        print(f"[CONVERT] Saved {len(out_cookies)} cookies to {target}")
+        return
+    if args.save_session:
+        from playwright.sync_api import sync_playwright
+        import time
+        target = args.storage_state or f"session_{args.save_session}.json"
+        url = "https://x.com/login" if args.save_session == 'x' else "https://www.tiktok.com/login"
+        print(f"[SESSION] Opening browser for {args.save_session} login. Log in, then press Enter here to save.")
+        with sync_playwright() as p:
+            launch_args = ['--no-sandbox', '--disable-dev-shm-usage']
+            if args.extension_dir and os.path.isdir(args.extension_dir):
+                launch_args += [f"--disable-extensions-except={args.extension_dir}", f"--load-extension={args.extension_dir}"]
+            try:
+                browser = p.chromium.launch(channel='chrome', headless=False, args=launch_args)
+            except Exception:
+                browser = p.chromium.launch(headless=False, args=launch_args)
+            context = browser.new_context()
+            page = context.new_page()
+            page.goto(url, timeout=60000)
+            input("Press Enter after you have logged in...")
+            context.storage_state(path=target)
+            print(f"[SESSION] Saved to {target}")
+            browser.close()
+        return
     
+    if args.url:
+        all_data = []
+        exporter = Exporter()
+        if args.platform in ['tiktok', 'both']:
+            print("[STARTING] TikTok comments scraper...")
+            try:
+                ts = TikTokScraper(headless=args.headless, storage_state=args.storage_state, extension_dir=args.extension_dir)
+                all_data.extend(ts.scrape_comments(args.url, args.max))
+            except Exception as e:
+                print(f"[ERROR] {str(e)}")
+        if args.platform == 'x':
+            print("[STARTING] X comments scraper...")
+            try:
+                xs = XScraper(headless=args.headless, storage_state=args.storage_state, extension_dir=args.extension_dir)
+                all_data.extend(xs.scrape_comments(args.url, args.max))
+            except Exception as e:
+                print(f"[ERROR] {str(e)}")
+        if all_data:
+            filename = args.output or generate_filename("comments", args.platform)
+            exporter.export_csv(all_data, filename=f"{filename}.csv", platform=args.platform)
+            exporter.export_json(all_data, filename=f"{filename}.json", platform=args.platform)
+            print(f"[SUCCESS] Collected {len(all_data)} comments")
+        else:
+            print("[WARNING] No comments collected.")
+        return
+
     print("=" * 60)
     print("SENTIMENT SCRAPER BOT")
     print("=" * 60)
@@ -59,7 +137,7 @@ Examples:
     if args.platform in ['x', 'both']:
         print("[STARTING] X (Twitter) scraper...")
         try:
-            x_scraper = XScraper(headless=args.headless)
+            x_scraper = XScraper(headless=args.headless, storage_state=args.storage_state, extension_dir=args.extension_dir)
             x_data = x_scraper.search_posts(args.keyword, args.max, args.include_comments)
             all_data.extend(x_data)
             print()
@@ -70,7 +148,7 @@ Examples:
     if args.platform in ['tiktok', 'both']:
         print("[STARTING] TikTok scraper...")
         try:
-            tiktok_scraper = TikTokScraper(headless=args.headless)
+            tiktok_scraper = TikTokScraper(headless=args.headless, storage_state=args.storage_state, extension_dir=args.extension_dir)
             tiktok_data = tiktok_scraper.search_posts(args.keyword, args.max, args.include_comments)
             all_data.extend(tiktok_data)
             print()
