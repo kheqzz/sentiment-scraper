@@ -61,6 +61,9 @@ python main.py --keyword "prabowo dicuekin" --platform both --max 30 --storage-s
 
 # Dengan extension anti-captcha
 python main.py --keyword "prabowo dicuekin" --platform tiktok --max 30 --storage-state tiktok_session.json --extension-dir /home/keq/Downloads/chromium_automation
+
+# Resume
+ python main.py --platform tiktok --url "https://www.tiktok.com/@user/video/123" --max 50 --storage-state tiktok_session.json --resume
 ```
 
 ## Scrape komentar dari 1 URL
