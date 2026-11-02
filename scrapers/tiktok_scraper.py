@@ -173,20 +173,22 @@ class TikTokScraper:
         print(f"[TIKTOK] Collected {len(self.data)} posts")
         return self.data
 
-    def scrape_comments(self, video_url, max_comments=100):
+    def scrape_comments(self, video_url, max_comments=100, start_cursor=0):
         """Scrape comments of a single TikTok video URL via TikTok API"""
         print(f"[TIKTOK] Scraping comments for: {video_url} (max {max_comments})")
         self.data = []
+        self.last_cursor = start_cursor
+        self.has_more = True
         import re, requests
         m = re.search(r'/video/(\d+)', video_url)
         if not m:
             print("[TIKTOK] Could not extract video id from URL")
             return self.data
         aweme_id = m.group(1)
-        cursor = 0
+        cursor = start_cursor
         seen = set()
         try:
-            while len(self.data) < max_comments:
+            while len(self.data) < max_comments and self.has_more:
                 url = f"https://www.tiktok.com/api/comment/list/?aid=1988&aweme_id={aweme_id}&count=30&cursor={cursor}"
                 r = requests.get(url, headers={'User-Agent': 'Mozilla/5.0', 'Referer': 'https://www.tiktok.com/'}, timeout=30)
                 d = r.json()
@@ -212,6 +214,8 @@ class TikTokScraper:
                     })
                     print_progress(len(self.data), max_comments, 'tiktok_comments')
                 cursor = d.get('cursor', cursor)
+                self.last_cursor = cursor
+                self.has_more = bool(d.get('has_more'))
                 if not d.get('has_more'):
                     break
                 if not comments:

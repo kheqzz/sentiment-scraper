@@ -5,6 +5,7 @@ Web UI for Sentiment Scraper Bot
 import os
 import sys
 import json
+import glob
 import tempfile
 import zipfile
 import shutil
@@ -105,8 +106,25 @@ def scrape():
 
         if url:
             if 'tiktok' in platform:
+                start_cursor = 0
+                if resume:
+                    sc_path = str(DATA_DIR / 'tiktok_comments.cursor')
+                    if os.path.exists(sc_path):
+                        try:
+                            start_cursor = int(open(sc_path).read().strip())
+                        except Exception:
+                            start_cursor = 0
                 ts = TikTokScraper(headless=headless, storage_state=tiktok_state, extension_dir=ext_dir)
-                all_data.extend(ts.scrape_comments(url, max_posts))
+                new_items = ts.scrape_comments(url, max_posts, start_cursor=start_cursor)
+                all_data.extend(new_items)
+                # write sidecar cursor (always)
+                if new_items and hasattr(ts, 'last_cursor'):
+                    sc_path = str(DATA_DIR / 'tiktok_comments.cursor')
+                    try:
+                        with open(sc_path, 'w') as f:
+                            f.write(str(ts.last_cursor))
+                    except Exception:
+                        pass
             if platform == 'x':
                 xs = XScraper(headless=headless, storage_state=x_state, extension_dir=ext_dir)
                 all_data.extend(xs.scrape_comments(url, max_posts))

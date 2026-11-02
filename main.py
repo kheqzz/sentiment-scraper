@@ -103,8 +103,28 @@ Examples:
         if args.platform in ['tiktok', 'both']:
             print("[STARTING] TikTok comments scraper...")
             try:
+                start_cursor = 0
+                sidecar = None
+                if args.resume:
+                    start_cursor = 0
+                    sc_path = os.path.join("data", "tiktok_comments.cursor")
+                    if os.path.exists(sc_path):
+                        try:
+                            start_cursor = int(open(sc_path).read().strip())
+                        except Exception:
+                            start_cursor = 0
                 ts = TikTokScraper(headless=args.headless, storage_state=args.storage_state, extension_dir=args.extension_dir)
-                all_data.extend(ts.scrape_comments(args.url, args.max))
+                all_data.extend(ts.scrape_comments(args.url, args.max, start_cursor=start_cursor))
+                # write sidecar cursor (always, to support future resume)
+                if all_data and hasattr(ts, 'last_cursor'):
+                    candidates = _glob.glob(os.path.join("data", "tiktok_*.json"))
+                    latest = max(candidates, key=os.path.getmtime) if candidates else None
+                    sc_path = os.path.join("data", "tiktok_comments.cursor")
+                    try:
+                        with open(sc_path, 'w') as f:
+                            f.write(str(ts.last_cursor))
+                    except Exception:
+                        pass
             except Exception as e:
                 print(f"[ERROR] {str(e)}")
         if args.platform == 'x':
