@@ -177,6 +177,17 @@ def scrape():
             shutil.rmtree(ext_dir, ignore_errors=True)
 
 
+@app.route('/api/files')
+def list_files():
+    files = []
+    for p in sorted(DATA_DIR.iterdir(), key=lambda x: x.stat().st_mtime, reverse=True):
+        if p.is_file():
+            files.append({
+                'name': p.name,
+                'size': p.stat().st_size,
+                'modified': p.stat().st_mtime,
+            })
+    return jsonify({'files': files})
 @app.route('/download/<filename>')
 def download(filename):
     try:
