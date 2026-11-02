@@ -93,7 +93,7 @@ Opsi:
 STORAGE_STATE=tiktok_session.json EXTENSION_DIR=/home/keq/Downloads/chromium_automation python app.py
 ```
 
-Buka http://localhost:5000
+Buka `http://localhost:5000`
 
 ## Output
 

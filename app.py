@@ -98,27 +98,30 @@ def scrape():
 
         ext_dir = extract_extension(files.get('extension_zip'))
 
+        headless = True
+        resume = form.get('resume') in (True, 'on', 'true', '1')
+
         all_data = []
 
         if url:
             if 'tiktok' in platform:
-                ts = TikTokScraper(headless=True, storage_state=tiktok_state, extension_dir=ext_dir)
+                ts = TikTokScraper(headless=headless, storage_state=tiktok_state, extension_dir=ext_dir)
                 all_data.extend(ts.scrape_comments(url, max_posts))
             if platform == 'x':
-                xs = XScraper(headless=True, storage_state=x_state, extension_dir=ext_dir)
+                xs = XScraper(headless=headless, storage_state=x_state, extension_dir=ext_dir)
                 all_data.extend(xs.scrape_comments(url, max_posts))
         else:
             if not keyword:
                 return jsonify({'success': False, 'error': 'Keyword atau URL wajib diisi'}), 400
             if platform in ['x', 'both']:
                 try:
-                    xs = XScraper(headless=True, storage_state=x_state, extension_dir=ext_dir)
+                    xs = XScraper(headless=headless, storage_state=x_state, extension_dir=ext_dir)
                     all_data.extend(xs.search_posts(keyword, max_posts, include_comments))
                 except Exception as e:
                     print(f"X scraper error: {e}")
             if platform in ['tiktok', 'both']:
                 try:
-                    ts = TikTokScraper(headless=True, storage_state=tiktok_state, extension_dir=ext_dir)
+                    ts = TikTokScraper(headless=headless, storage_state=tiktok_state, extension_dir=ext_dir)
                     all_data.extend(ts.search_posts(keyword, max_posts, include_comments))
                 except Exception as e:
                     print(f"TikTok scraper error: {e}")
@@ -126,10 +129,36 @@ def scrape():
         if not all_data:
             return jsonify({'success': False, 'error': 'Tidak ada data yang berhasil dikumpulkan'}), 400
 
+        # Resume: merge with previous data (skip duplicates)
+        if resume:
+            import json
+            import glob as _glob
+            safe_kw = (keyword or 'comments').replace(' ', '_')
+            candidates = [f for f in _glob.glob(str(DATA_DIR / f'{platform}_*.json')) if safe_kw.split('_')[0].lower() in f.lower()]
+            # fallback: any platform file
+            if not candidates:
+                candidates = _glob.glob(str(DATA_DIR / f'{platform}_*.json'))
+            if candidates:
+                latest = max(candidates, key=os.path.getmtime)
+                try:
+                    with open(latest, encoding='utf-8') as f:
+                        prev = json.load(f)
+                    if isinstance(prev, list):
+                        existing_texts = {str(p.get('text', '')) for p in prev}
+                        new_items = [d for d in all_data if str(d.get('text', '')) not in existing_texts]
+                        all_data = prev + new_items
+                except Exception:
+                    pass
+
         exporter = Exporter()
         filename_base = generate_filename(keyword or 'comments', platform)
         csv_file = f"{filename_base}.csv"
         json_file = f"{filename_base}.json"
+        # In resume mode, overwrite the latest file instead of creating a new one
+        if resume and candidates:
+            latest_name = Path(latest).name
+            json_file = latest_name
+            csv_file = latest_name.replace('.json', '.csv')
         exporter.export_csv(all_data, filename=csv_file, platform=platform)
         exporter.export_json(all_data, filename=json_file, platform=platform)
 

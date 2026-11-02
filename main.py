@@ -6,6 +6,8 @@ Main CLI for Sentiment Scraper Bot
 import argparse
 import sys
 import os
+import json
+import glob as _glob
 from pathlib import Path
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
@@ -43,6 +45,7 @@ Examples:
     parser.add_argument('--output', '-o', help='Custom output filename')
     parser.add_argument('--convert-cookies', help='Convert a Cookie-Editor JSON export into a Playwright storage_state file (use with --storage-state output path)')
     parser.add_argument('--url', help='Direct video/tweet URL to scrape comments only (skips keyword search)')
+    parser.add_argument('--resume', action='store_true', help='Continue previous scrape: skip duplicates and append to latest file')
     parser.add_argument('--extension-dir', help='Path to unpacked browser extension dir (e.g. NopeCHA automation build)')
     
     args = parser.parse_args()
@@ -112,7 +115,25 @@ Examples:
             except Exception as e:
                 print(f"[ERROR] {str(e)}")
         if all_data:
-            filename = args.output or generate_filename("comments", args.platform)
+            if args.resume:
+                import json
+                candidates = _glob.glob(os.path.join("data", f"{args.platform}_*.json"))
+                if candidates:
+                    latest = max(candidates, key=os.path.getmtime)
+                    try:
+                        with open(latest, encoding='utf-8') as f:
+                            prev = json.load(f)
+                        if isinstance(prev, list):
+                            existing = {str(p.get('text', '')) for p in prev}
+                            new_items = [d for d in all_data if str(d.get('text', '')) not in existing]
+                            all_data = prev + new_items
+                    except Exception:
+                        pass
+                    filename = os.path.splitext(os.path.basename(latest))[0]
+                else:
+                    filename = args.output or generate_filename("comments", args.platform)
+            else:
+                filename = args.output or generate_filename("comments", args.platform)
             exporter.export_csv(all_data, filename=f"{filename}.csv", platform=args.platform)
             exporter.export_json(all_data, filename=f"{filename}.json", platform=args.platform)
             print(f"[SUCCESS] Collected {len(all_data)} comments")
@@ -162,7 +183,25 @@ Examples:
         print(f"[EXPORTING] Total {len(all_data)} posts collected")
         print("=" * 60)
         
-        filename = args.output or generate_filename(args.keyword, args.platform)
+        if args.resume:
+            import json
+            candidates = _glob.glob(os.path.join("data", f"{args.platform}_*.json"))
+            if candidates:
+                latest = max(candidates, key=os.path.getmtime)
+                try:
+                    with open(latest, encoding='utf-8') as f:
+                        prev = json.load(f)
+                    if isinstance(prev, list):
+                        existing = {str(p.get('text', '')) for p in prev}
+                        new_items = [d for d in all_data if str(d.get('text', '')) not in existing]
+                        all_data = prev + new_items
+                except Exception:
+                    pass
+                filename = os.path.splitext(os.path.basename(latest))[0]
+            else:
+                filename = args.output or generate_filename(args.keyword, args.platform)
+        else:
+            filename = args.output or generate_filename(args.keyword, args.platform)
         exporter.export_csv(all_data, filename=f"{filename}.csv", platform=args.platform)
         exporter.export_json(all_data, filename=f"{filename}.json", platform=args.platform)
         
