@@ -1,0 +1,14 @@
+version: '3.8'
+
+services:
+  scraper-bot:
+    build: .
+    container_name: sentiment-scraper-bot
+    ports:
+      - "5000:5000"
+    volumes:
+      - ./data:/app/data
+    restart: unless-stopped
+    environment:
+      - FLASK_ENV=production
+    shm_size: 2gb

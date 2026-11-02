@@ -1,0 +1,10 @@
+[
+  {
+    "platform": "x",
+    "enabled": false
+  },
+  {
+    "platform": "tiktok",
+    "enabled": false
+  }
+]

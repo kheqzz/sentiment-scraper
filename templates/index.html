@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sentiment Scraper Bot - X & TikTok</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.com/npm/bootstrap-icons@1.10.0/font/bootstrap-icons.css" rel="stylesheet">
+    <style>
+        body { background-color: #f8f9fa; }
+        .card { border-radius: 10px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); }
+        .btn-primary { background-color: #0d6efd; border: none; }
+        .result-card { margin-top: 20px; }
+        .file-link { margin-right: 10px; }
+        #loading { display: none; }
+    </style</head>
+<body>
+    <div class="container py-5">
+        <div class deployrow mb-4">
+            <div class="col-12 text-center">
+                <h1 class="mb-2"><i class="bi bi-cloud-download"></i> Sentiment Scraper Bot</h1>
+                <p class="text-muted">Scraping publik dari X & TikTok untuk dataset analisis sentimen</p>
+            </div>
+        </div>
+
+        <div class="row justify-content-center">
+            <div class="col-lg-8">
+                <div class="card">
+                    <div class="card-body p-4">
+                        <form id="scrapeForm">
+                            <div class="mb-3">
+                                <label for="keyword" class="form-label fw-bold">Keyword / Tema</label>
+                                <input type="text" class="form-control" id="keyword" name="keyword" value="prabowo dicuekin" placeholder="Contoh: prabowo dicuekin" required>
+                                <div class="form-text">Masukkan tema atau judul yang ingin dicari</div>
+                            </div>
+
+                            <div class="row mb-3">
+                                <div class="col-md-6">
+                                    <label for="platform" class="form-label fw-bold">Platform</label>
+                                    <select class="form-select" id="platform" name="platform">
+                                        <option value="both" selected>Keduanya (X & TikTok)</option>
+                                        <option value="x">X (Twitter) saja</option>
+                                        <option value="tiktok">TikTok saja</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-6">
+                                    <label for="max_posts" class="form-label fw-bold">Jumlah Post per Platform</label>
+                                    <input type="number" class="form-control" id="max_posts" name="max_posts" value="50" min="10" max="200">
+                                </div>
+                            </div>
+
+                            <div class="mb-3 form-check">
+                                <input type="checkbox" class="form-check-input" id="include_comments" name="include_comments">
+                                <label class="form-check-label" for="include_comments">Ambil komentar (eksperimental)</label>
+                            </div>
+
+                            <button type="submit" class="btn btn-primary w-100 py-2">
+                                <i class="bi bi-search"></i> Mulai Scraping
+                            </button>
+                        </form>
+
+                        <div id="loading" class="text-center mt-4">
+                            <div class="spinner-border text-primary" role="status"></div>
+                            <p class="mt-2 text-muted">Sedang scraping... Ini bisa memakan waktu beberapa menit</p>
+                            <small class="text-muted">Jangan tutup halaman ini</small>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="result" class="result-card" style="display: none;">
+                    <div class="card">
+                        <div class="card-header bg-success text-white">
+                            <h5 class="mb-0"><i class="bi bi-check-circle"></i> Scraping Selesai</h5>
+                        </div>
+                        <div class="card-body">
+                            <p id="resultMessage"></p>
+                            <div class="mt-3">
+                                <strong>Download Hasil:</strong><br>
+                                <a id="csvLink" href="#" class="btn btn-outline-primary btn-sm file-link mt-2" download>
+                                    <i class="bi bi-file-earmark-spreadsheet"></i> Download CSV
+                                </a>
+                                <a id="jsonLink" href="#" class="btn btn-outline-secondary btn-sm file-link mt-2" download>
+                                    <i class="bi bi-file-earmark-code"></i> Download JSON
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        document.getElementById('scrapeForm').addEventListener('submit', async function(e) {
+            e.preventDefault();
+            
+            const formData = new FormData(this);
+            const data = {
+                keyword: formData.get('keyword'),
+                platform: formData.get('platform'),
+                max_posts: parseInt(formData.get('max_posts')),
+                include_comments: formData.get('include_comments') === 'on'
+            };
+            
+            document.getElementById('loading').style.display = 'block';
+            document.getElementById('result').style.display = 'none';
+            
+            try {
+                const response = await fetch('/api/scrape', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify(data)
+                });
+                
+                const result = await response.json();
+                
+                document.getElementById('loading').style.display = 'none';
+                
+                if (result.success) {
+                    document.getElementById('resultMessage').innerHTML = 
+                        `Berhasil mengumpulkan <strong>${result.count}</strong> postingan untuk keyword "<strong>${data.keyword}</strong>"`;
+                    document.getElementById('csvLink').href = '/download/' + result.csv_file;
+                    document.getElementById('jsonLink').href = '/download/' + result.json_file;
+                    document.getElementById('result').style.display = 'block';
+                    
+                    // Scroll to result
+                    document.getElementById('result').scrollIntoView({ behavior: 'smooth' });
+                } else {
+                    alert('Error: ' + result.error);
+                }
+            } catch (error) {
+                document.getElementById('loading').style.display = 'none';
+                alert('Error: ' + error.message);
+            }
+        });
+    </script>
+</body>
+</html>
