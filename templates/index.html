@@ -51,14 +51,30 @@
                                     </select>
                                 </div>
                                 <div class="col-md-6">
-                                    <label for="max_posts" class="form-label fw-bold">Jumlah Post/Komentar</label>
-                                    <input type="number" class="form-control" id="max_posts" name="max_posts" value="30" min="1" max="500">
+                                    <label for="max_posts" class="form-label fw-bold">Jumlah Post / Target Komentar</label>
+                                    <input type="number" class="form-control" id="max_posts" name="max_posts" value="30" min="1" max="5000">
                                 </div>
                             </div>
 
                             <div class="mb-3 form-check">
                                 <input type="checkbox" class="form-check-input" id="include_comments" name="include_comments">
                                 <label class="form-check-label" for="include_comments">Ambil komentar saat search (eksperimental)</label>
+                            </div>
+
+                            <div class="mb-3 form-check">
+                                <input type="checkbox" class="form-check-input" id="comments_only" name="comments_only">
+                                <label class="form-check-label" for="comments_only">Komentar saja (cari post dari keyword, lalu panen komentarnya sampai jumlah target)</label>
+                            </div>
+
+                            <div class="row mb-3">
+                                <div class="col-md-6">
+                                    <label for="source_posts" class="form-label fw-bold">Jumlah Post Sumber (mode komentar saja)</label>
+                                    <input type="number" class="form-control" id="source_posts" name="source_posts" value="20" min="1" max="200">
+                                </div>
+                                <div class="col-md-6">
+                                    <label for="file_name" class="form-label fw-bold">Nama File (opsional)</label>
+                                    <input type="text" class="form-control" id="file_name" name="file_name" placeholder="mis. komentar_x_prabowo">
+                                </div>
                             </div>
 
                             <div class="mb-3">

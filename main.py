@@ -15,7 +15,7 @@ sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 from scrapers.x_scraper import XScraper
 from scrapers.tiktok_scraper import TikTokScraper
 from utils.exporter import Exporter
-from utils.helpers import generate_filename
+from utils.helpers import generate_filename, item_key
 
 def main():
     parser = argparse.ArgumentParser(
@@ -31,6 +31,9 @@ Examples:
   
   # Scrape TikTok only with comments
   python main.py --keyword "prabowo dicuekin" --platform tiktok --max 30 --include-comments
+
+  # Komentar saja: cari post dari keyword, kumpulkan komentarnya sampai 2000
+  python main.py --keyword "prabowo dicuekin" --platform x --comments-only --max 2000 --max-posts 15 --file-name komentar_x_prabowo
         '''
     )
     
@@ -45,6 +48,9 @@ Examples:
     parser.add_argument('--output', '-o', help='Custom output filename')
     parser.add_argument('--convert-cookies', help='Convert a Cookie-Editor JSON export into a Playwright storage_state file (use with --storage-state output path)')
     parser.add_argument('--url', help='Direct video/tweet URL to scrape comments only (skips keyword search)')
+    parser.add_argument('--comments-only', action='store_true', help='Ambil KOMENTAR saja: cari post dari keyword lalu kumpulkan komentarnya sampai --max (default: post)')
+    parser.add_argument('--max-posts', type=int, default=20, help='Jumlah post/video sumber pada --comments-only (default: 20)')
+    parser.add_argument('--file-name', help='Nama file output tanpa ekstensi (mis. --file-name komentar_prabowo)')
     parser.add_argument('--resume', action='store_true', help='Continue previous scrape: skip duplicates and append to latest file')
     parser.add_argument('--extension-dir', help='Path to unpacked browser extension dir (e.g. NopeCHA automation build)')
     
@@ -137,23 +143,37 @@ Examples:
         if all_data:
             if args.resume:
                 import json
-                candidates = _glob.glob(os.path.join("data", f"{args.platform}_*.json"))
-                if candidates:
-                    latest = max(candidates, key=os.path.getmtime)
-                    try:
-                        with open(latest, encoding='utf-8') as f:
-                            prev = json.load(f)
-                        if isinstance(prev, list):
-                            existing = {str(p.get('text', '')) for p in prev}
-                            new_items = [d for d in all_data if str(d.get('text', '')) not in existing]
-                            all_data = prev + new_items
-                    except Exception:
-                        pass
-                    filename = os.path.splitext(os.path.basename(latest))[0]
+                target_name = args.file_name or args.output
+                if target_name:
+                    # --file-name eksplisit: merge/timpa ke file yang sama
+                    filename = target_name
+                    path = os.path.join("data", f"{target_name}.json")
+                    if os.path.exists(path):
+                        try:
+                            with open(path, encoding='utf-8') as f:
+                                prev = json.load(f)
+                            if isinstance(prev, list):
+                                existing = {item_key(p) for p in prev}
+                                all_data = prev + [d for d in all_data if item_key(d) not in existing]
+                        except Exception:
+                            pass
                 else:
-                    filename = args.output or generate_filename("comments", args.platform)
+                    candidates = _glob.glob(os.path.join("data", f"{args.platform}_*.json"))
+                    if candidates:
+                        latest = max(candidates, key=os.path.getmtime)
+                        try:
+                            with open(latest, encoding='utf-8') as f:
+                                prev = json.load(f)
+                            if isinstance(prev, list):
+                                existing = {item_key(p) for p in prev}
+                                all_data = prev + [d for d in all_data if item_key(d) not in existing]
+                        except Exception:
+                            pass
+                        filename = os.path.splitext(os.path.basename(latest))[0]
+                    else:
+                        filename = generate_filename("comments", args.platform)
             else:
-                filename = args.output or generate_filename("comments", args.platform)
+                filename = args.file_name or args.output or generate_filename("comments", args.platform)
             exporter.export_csv(all_data, filename=f"{filename}.csv", platform=args.platform)
             exporter.export_json(all_data, filename=f"{filename}.json", platform=args.platform)
             print(f"[SUCCESS] Collected {len(all_data)} comments")
@@ -179,7 +199,10 @@ Examples:
         print("[STARTING] X (Twitter) scraper...")
         try:
             x_scraper = XScraper(headless=args.headless, storage_state=args.storage_state, extension_dir=args.extension_dir)
-            x_data = x_scraper.search_posts(args.keyword, args.max, args.include_comments)
+            if args.comments_only:
+                x_data = x_scraper.search_comments(args.keyword, args.max, args.max_posts)
+            else:
+                x_data = x_scraper.search_posts(args.keyword, args.max, args.include_comments)
             all_data.extend(x_data)
             print()
         except Exception as e:
@@ -190,7 +213,10 @@ Examples:
         print("[STARTING] TikTok scraper...")
         try:
             tiktok_scraper = TikTokScraper(headless=args.headless, storage_state=args.storage_state, extension_dir=args.extension_dir)
-            tiktok_data = tiktok_scraper.search_posts(args.keyword, args.max, args.include_comments)
+            if args.comments_only:
+                tiktok_data = tiktok_scraper.search_comments(args.keyword, args.max, args.max_posts)
+            else:
+                tiktok_data = tiktok_scraper.search_posts(args.keyword, args.max, args.include_comments)
             all_data.extend(tiktok_data)
             print()
         except Exception as e:
@@ -205,23 +231,39 @@ Examples:
         
         if args.resume:
             import json
-            candidates = _glob.glob(os.path.join("data", f"{args.platform}_*.json"))
-            if candidates:
-                latest = max(candidates, key=os.path.getmtime)
-                try:
-                    with open(latest, encoding='utf-8') as f:
-                        prev = json.load(f)
-                    if isinstance(prev, list):
-                        existing = {str(p.get('text', '')) for p in prev}
-                        new_items = [d for d in all_data if str(d.get('text', '')) not in existing]
-                        all_data = prev + new_items
-                except Exception:
-                    pass
-                filename = os.path.splitext(os.path.basename(latest))[0]
+            target_name = args.file_name or args.output
+            if target_name:
+                # --file-name eksplisit: continue ke file yang sama
+                filename = target_name
+                path = os.path.join("data", f"{target_name}.json")
+                if os.path.exists(path):
+                    try:
+                        with open(path, encoding='utf-8') as f:
+                            prev = json.load(f)
+                        if isinstance(prev, list):
+                            existing = {item_key(p) for p in prev}
+                            all_data = prev + [d for d in all_data if item_key(d) not in existing]
+                    except Exception:
+                        pass
             else:
-                filename = args.output or generate_filename(args.keyword, args.platform)
+                candidates = _glob.glob(os.path.join("data", f"{args.platform}_*.json"))
+                if candidates:
+                    latest = max(candidates, key=os.path.getmtime)
+                    try:
+                        with open(latest, encoding='utf-8') as f:
+                            prev = json.load(f)
+                        if isinstance(prev, list):
+                            existing = {item_key(p) for p in prev}
+                            all_data = prev + [d for d in all_data if item_key(d) not in existing]
+                    except Exception:
+                        pass
+                    filename = os.path.splitext(os.path.basename(latest))[0]
+                else:
+                    base_kw = f"{args.keyword}_comments" if args.comments_only else args.keyword
+                    filename = generate_filename(base_kw, args.platform)
         else:
-            filename = args.output or generate_filename(args.keyword, args.platform)
+            base_kw = f"{args.keyword}_comments" if args.comments_only else args.keyword
+            filename = args.file_name or args.output or generate_filename(base_kw, args.platform)
         exporter.export_csv(all_data, filename=f"{filename}.csv", platform=args.platform)
         exporter.export_json(all_data, filename=f"{filename}.json", platform=args.platform)
         

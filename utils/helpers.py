@@ -16,6 +16,17 @@ def clean_text(text):
     text = ' '.join(text.split())
     return text.strip()
 
+def item_key(item):
+    """Kunci unik untuk dedupe saat --resume (komentar/postingan)."""
+    for k in ('comment_id', 'reply_id'):
+        if item.get(k):
+            return f"{k}:{item[k]}"
+    for k in ('reply_url', 'comment_url', 'url'):
+        if item.get(k):
+            return f"{k}:{item[k]}"
+    return 'text:' + str(item.get('text', ''))
+
+
 def generate_filename(keyword, platform):
     """Generate filename for exported data"""
     # Sanitize keyword for filename

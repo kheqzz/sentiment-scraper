@@ -6,9 +6,11 @@ Scraper bot sederhana untuk riset analisis sentimen. Bisa scraping publik dari *
 
 - Scrape postingan publik dari X dan TikTok
 - Filter berdasarkan keyword/tema
-- Ambil komentar (opsional, eksperimental)
+- Ambil komentar saat search (opsional, eksperimental)
+- **Mode komentar saja** (`--comments-only`): cari post dari keyword, lalu panen komentarnya sampai target (mis. 1000-3000 baris)
 - Scrape komentar dari 1 URL video/tweet langsung
-- Export ke CSV & JSON
+- Export ke CSV & JSON dengan nama file custom (`--file-name`)
+- Resume: lanjut scrape tanpa duplikat
 - CLI sederhana + Web UI
 - Anti-captcha via extension NopeCHA (opsional)
 - Session cookies untuk menghindari blokir
@@ -47,6 +49,8 @@ python main.py --save-session tiktok --storage-state tiktok_session.json --exten
 python main.py --convert-cookies x_cookies.json --storage-state x_session.json
 ```
 
+X butuh session login untuk melihat reply, jadi selalu sertakan `--storage-state x_session.json` saat scraping komentar X.
+
 ## Scraping (keyword search)
 
 ```bash
@@ -61,10 +65,62 @@ python main.py --keyword "prabowo dicuekin" --platform both --max 30 --storage-s
 
 # Dengan extension anti-captcha
 python main.py --keyword "prabowo dicuekin" --platform tiktok --max 30 --storage-state tiktok_session.json --extension-dir /home/keq/Downloads/chromium_automation
-
-# Resume
- python main.py --platform tiktok --url "https://www.tiktok.com/@user/video/123" --max 50 --storage-state tiktok_session.json --resume
 ```
+
+Di mode ini `--max` = jumlah **post**.
+
+## Scrape komentar saja (--comments-only)
+
+Cari post/video dari keyword, lalu ambil **komentarnya** sampai jumlah target. Cocok untuk
+dataset sentimen yang butuh 1000-3000 baris: thread sumbernya sedikit tapi reply-nya banyak,
+dan komentar biasanya lebih pendek-pendek sehingga lebih ringan untuk labeling.
+
+```bash
+# X: target 2000 komentar dari 15 thread
+python main.py --keyword "prabowo dicuekin" --platform x \
+  --comments-only --max 2000 --max-posts 15 \
+  --storage-state x_session.json --file-name komentar_x_prabowo
+
+# TikTok: target 3000 komentar dari 20 video
+python main.py --keyword "prabowo dicuekin" --platform tiktok \
+  --comments-only --max 3000 --max-posts 20 \
+  --file-name komentar_tiktok_prabowo
+
+# Target 3000 + lanjutkan ke file yang sama besoknya
+python main.py --keyword "prabowo dicuekin" --platform x \
+  --comments-only --max 3000 --max-posts 25 \
+  --storage-state x_session.json --file-name komentar_x_prabowo --resume
+```
+
+Cara kerja:
+
+1. Cari post sumber dari keyword (X: tab **Populer**, fallback tab **Terbaru**; TikTok: hasil search video).
+2. X: post diurutkan dari yang reply-nya paling banyak → target besar lebih cepat tercapai.
+3. Buka tiap thread/video, lalu ambil komentar sampai `--max` tercapai atau semua post sumber habis.
+4. X: klik tombol “Show more replies” / “Show additional replies”, scroll bertahap supaya tidak ada komentar terlewat, dan retry kalau X mengembalikan halaman kosong.
+
+Opsi:
+
+- `--comments-only` : target `--max` = jumlah **komentar** (bukan post)
+- `--max-posts` : jumlah post/video sumber yang dicari dulu (default 20)
+- `--file-name` : nama file output tanpa ekstensi (mis. `komentar_x_prabowo`)
+
+Kolom hasil:
+
+| Platform | Kolom |
+|---|---|
+| X | `platform`, `keyword`, `post_url`, `post_username`, `post_text`, `reply_id`, `reply_url`, `username`, `display_name`, `text`, `reply_time`, `likes`, `scraped_at` |
+| TikTok | `platform`, `keyword`, `video_url`, `comment_id`, `username`, `nickname`, `text`, `likes`, `reply_count`, `comment_time`, `scraped_at` |
+
+Dedupe memakai ID komentar (`reply_id` / `comment_id`), jadi komentar dengan teks sama dari
+user berbeda tetap tersimpan. Kalau tidak ada ID, dipakai URL komentar, terakhir teks.
+
+Catatan kecepatan & rate limit:
+
+- Target 1000-3000 komentar bisa makan puluhan menit karena browser harus scroll tiap thread.
+- X kadang membalas dengan timeline kosong kalau terlalu sering search. Scraper otomatis retry 3x;
+  kalau masih kosong, tunggu 10-15 menit atau pakai `--no-headless` untuk cek manual.
+- Kalau reply tidak termuat sama sekali, biasanya session X kadaluarsa → export cookies ulang.
 
 ## Scrape komentar dari 1 URL
 
@@ -74,21 +130,37 @@ python main.py --platform tiktok --url "https://www.tiktok.com/@user/video/123" 
 
 # X
 python main.py --platform x --url "https://x.com/user/status/123" --max 50 --storage-state x_session.json
+
+# Simpan dengan nama sendiri
+python main.py --platform x --url "https://x.com/user/status/123" --max 500 --file-name komentar_thread_ini
 ```
 
-Opsi:
+## Resume
+
+`--resume` melanjutkan hasil sebelumnya tanpa duplikat:
+
+- Tanpa `--file-name` : merge ke file `data/<platform>_*.json` terbaru.
+- Dengan `--file-name` : merge ke `data/<file-name>.json` (kalau sudah ada), lalu timpa file itu.
+
+Dedupe memakai `comment_id` / `reply_id` → `reply_url` / `comment_url` / `url` → `text`.
+
+## Daftar opsi
 
 - `--keyword` / `-k` : keyword/tema
 - `--platform` / `-p` : `x`, `tiktok`, `both`
-- `--max` / `-m` : jumlah post/komentar (default 100)
+- `--max` / `-m` : jumlah post **atau** jumlah komentar saat `--comments-only` (default 100)
 - `--include-comments` : ambil komentar saat search (eksperimental)
+- `--comments-only` : cari post dari keyword lalu ambil komentarnya saja sampai `--max`
+- `--max-posts` : jumlah post/video sumber pada `--comments-only` (default 20)
+- `--file-name` : nama file output tanpa ekstensi
+- `--output` / `-o` : alias lama untuk nama file custom
 - `--storage-state` : path file session cookies
 - `--extension-dir` : folder extension unpacked (NopeCHA)
-- `--output` / `-o` : nama file custom
 - `--headless` / `--no-headless` : mode browser
 - `--save-session` : buka browser untuk login manual
 - `--convert-cookies` : konversi export Cookie-Editor ke storage_state
 - `--url` : URL video/tweet untuk scrape komentar langsung
+- `--resume` : lanjut scrape sebelumnya tanpa duplikat
 
 ## Web UI
 
@@ -98,13 +170,24 @@ STORAGE_STATE=tiktok_session.json EXTENSION_DIR=/home/keq/Downloads/chromium_aut
 
 Buka `http://localhost:5000`
 
+Field di form:
+
+- **Jumlah Post / Target Komentar** : isi 1000-3000 kalau memakai mode komentar saja
+- **Jumlah Post Sumber** : berapa thread/video yang dicari dulu
+- **Nama File** : nama file output (opsional)
+- **Komentar saja** : centang untuk mode `--comments-only`
+- **Ambil komentar saat search** : mode lama (maks 30 komentar per post)
+- Cookies X/TikTok bisa di-paste langsung (JSON Cookie-Editor), tidak perlu file session
+
 ## Output
 
 File tersimpan di folder `data/`:
 
-- `x_<keyword>_<timestamp>.csv` / `.json`
+- `x_<keyword>_<timestamp>.csv` / `.json` (mode post)
+- `x_<keyword>_comments_<timestamp>.csv` / `.json` (mode komentar saja)
 - `tiktok_<keyword>_<timestamp>.csv` / `.json`
-- `comments_<timestamp>.csv` / `.json` (mode --url)
+- `comments_<platform>_<timestamp>.csv` / `.json` (mode `--url`)
+- `data/<file-name>.csv` / `.json` kalau memakai `--file-name`
 
 ## Catatan
 

@@ -225,6 +225,93 @@ class TikTokScraper:
         print(f"[TIKTOK] Collected {len(self.data)} comments")
         return self.data
 
+    # ==================================================================
+    # Mode komentar saja (--comments-only). Tambahan, tidak mengubah
+    # method search_posts/scrape_comments di atas.
+    # ==================================================================
+
+    def _cc_fetch_video_comments(self, video_url, max_comments, seen, keyword=''):
+        """Ambil komentar satu video lewat API, dedupe berdasarkan cid."""
+        import requests
+        m = re.search(r'/video/(\d+)', video_url)
+        if not m:
+            return 0
+        aweme_id = m.group(1)
+        cursor = 0
+        added = 0
+        has_more = True
+        while len(self.data) < max_comments and has_more:
+            url = (f"https://www.tiktok.com/api/comment/list/?aid=1988&aweme_id={aweme_id}"
+                   f"&count=30&cursor={cursor}")
+            try:
+                r = requests.get(url, headers={'User-Agent': 'Mozilla/5.0',
+                                               'Referer': 'https://www.tiktok.com/'}, timeout=30)
+                d = r.json()
+            except Exception as e:
+                print(f"[TIKTOK] Error: {str(e)}")
+                break
+            comments = d.get('comments') or []
+            if not comments:
+                break
+            for c in comments:
+                if len(self.data) >= max_comments:
+                    break
+                text = clean_text(c.get('text', ''))
+                if not text:
+                    continue
+                cid = str(c.get('cid') or '')
+                key = cid or ('text:' + text)
+                if key in seen:
+                    continue
+                seen.add(key)
+                user = c.get('user') or {}
+                created = c.get('create_time')
+                self.data.append({
+                    'platform': 'tiktok',
+                    'keyword': keyword,
+                    'video_url': video_url,
+                    'comment_id': cid,
+                    'username': user.get('unique_id') or user.get('nickname') or '',
+                    'nickname': user.get('nickname') or '',
+                    'text': text,
+                    'likes': c.get('digg_count', 0),
+                    'reply_count': c.get('reply_comment_total', 0),
+                    'comment_time': (datetime.fromtimestamp(created).isoformat() if created else ''),
+                    'scraped_at': datetime.now().isoformat(),
+                })
+                added += 1
+            cursor = d.get('cursor', cursor)
+            has_more = bool(d.get('has_more'))
+        return added
+
+    def search_comments(self, keyword, max_comments=1000, max_posts=20):
+        """Mode komentar saja: cari video dari keyword, lalu panen komentarnya.
+
+        Target `max_comments` adalah jumlah KOMENTAR (bukan jumlah video).
+        """
+        print(f"[TIKTOK] Comments-only: '{keyword}' (target {max_comments} komentar, max {max_posts} video)")
+        self.data = []
+
+        seeds = self.search_posts(keyword, max_posts, include_comments=False)
+        seed_list = [dict(s) for s in seeds]
+        self.data = []
+        if not seed_list:
+            print("[TIKTOK] Tidak ada video sumber yang ditemukan.")
+            return self.data
+
+        seen = set()
+        for idx, seed in enumerate(seed_list, 1):
+            if len(self.data) >= max_comments:
+                break
+            print(f"[TIKTOK] Video {idx}/{len(seed_list)}: {seed.get('url', '')}")
+            before = len(self.data)
+            self._cc_fetch_video_comments(seed.get('url', ''), max_comments, seen, keyword)
+            print(f"[TIKTOK]   +{len(self.data) - before} komentar (total {len(self.data)}/{max_comments})")
+
+        print(f"[TIKTOK] Collected {len(self.data)} comments")
+        return self.data
+
+
 if __name__ == "__main__":
     scraper = TikTokScraper(headless=False)
     data = scraper.search_posts("prabowo dicuekin", max_posts=20)
