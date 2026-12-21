@@ -14,14 +14,15 @@ import sys
 import os
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from utils.helpers import random_delay, clean_text, print_progress
+from utils.helpers import random_delay, clean_text, print_progress, meets_min_year
 from utils.exporter import Exporter
 
 class TikTokScraper:
-    def __init__(self, headless=True, storage_state=None, extension_dir=None):
+    def __init__(self, headless=True, storage_state=None, extension_dir=None, min_year=None):
         self.headless = headless
         self.storage_state = storage_state
         self.extension_dir = extension_dir
+        self.min_year = min_year
         self.data = []
         
     def search_posts(self, keyword, max_posts=100, include_comments=False):
@@ -201,6 +202,9 @@ class TikTokScraper:
                     text = clean_text(c.get('text', ''))
                     if not text or text in seen:
                         continue
+                    # Filter: minimal tahun komentar (epoch dari API TikTok)
+                    if self.min_year and not meets_min_year(c.get('create_time'), self.min_year):
+                        continue
                     seen.add(text)
                     user = c.get('user') or {}
                     username = user.get('unique_id') or user.get('nickname') or ''
@@ -266,6 +270,9 @@ class TikTokScraper:
                 seen.add(key)
                 user = c.get('user') or {}
                 created = c.get('create_time')
+                # Filter: minimal tahun komentar (epoch dari API TikTok)
+                if self.min_year and not meets_min_year(created, self.min_year):
+                    continue
                 self.data.append({
                     'platform': 'tiktok',
                     'keyword': keyword,

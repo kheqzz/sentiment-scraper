@@ -66,16 +66,23 @@
                                 <label class="form-check-label" for="comments_only">Komentar saja (cari post dari keyword, lalu panen komentarnya sampai jumlah target)</label>
                             </div>
 
-                            <div class="row mb-3">
-                                <div class="col-md-6">
-                                    <label for="source_posts" class="form-label fw-bold">Jumlah Post Sumber (mode komentar saja)</label>
-                                    <input type="number" class="form-control" id="source_posts" name="source_posts" value="20" min="1" max="200">
-                                </div>
-                                <div class="col-md-6">
-                                    <label for="file_name" class="form-label fw-bold">Nama File (opsional)</label>
-                                    <input type="text" class="form-control" id="file_name" name="file_name" placeholder="mis. komentar_x_prabowo">
-                                </div>
+                            <div class="col-md-6">
+                                <label for="source_posts" class="form-label fw-bold">Jumlah Post Sumber (mode komentar saja)</label>
+                                <input type="number" class="form-control" id="source_posts" name="source_posts" value="20" min="1" max="200">
                             </div>
+                            <div class="col-md-6">
+                                <label for="min_year" class="form-label fw-bold">Minimal Tahun (opsional)</label>
+                                <input type="number" class="form-control" id="min_year" name="min_year" placeholder="mis. 2024" min="1990" max="2100">
+                                <div class="form-text">Hanya simpan post/komentar dari tahun ini ke atas. Kosongkan untuk nonaktif. Item dengan waktu tidak diketahui tetap disimpan.</div>
+                            </div>
+                        </div>
+                        <div class="row mb-3">
+                            <div class="col-md-6">
+                                <label for="file_name" class="form-label fw-bold">Nama File (opsional)</label>
+                                <input type="text" class="form-control" id="file_name" name="file_name" placeholder="mis. komentar_x_prabowo">
+                            </div>
+                            <div class="col-md-6"></div>
+                        </div>
 
                             <div class="mb-3">
                                 <label for="tiktok_cookies" class="form-label fw-bold">TikTok Cookies (paste JSON dari Cookie-Editor)</label>

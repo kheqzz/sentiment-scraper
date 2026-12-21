@@ -49,7 +49,8 @@ Examples:
     parser.add_argument('--convert-cookies', help='Convert a Cookie-Editor JSON export into a Playwright storage_state file (use with --storage-state output path)')
     parser.add_argument('--url', help='Direct video/tweet URL to scrape comments only (skips keyword search)')
     parser.add_argument('--comments-only', action='store_true', help='Ambil KOMENTAR saja: cari post dari keyword lalu kumpulkan komentarnya sampai --max (default: post)')
-    parser.add_argument('--max-posts', type=int, default=20, help='Jumlah post/video sumber pada --comments-only (default: 20)')
+    parser.add_argument('--max-posts', type=int, default=200, help='Jumlah post/video sumber pada --comments-only (default: 20)')
+    parser.add_argument('--min-year', type=int, help='Hanya simpan post/komentar dari tahun ini ke atas, mis. --min-year 2024 (waktu tidak diketahui tetap lolos)')
     parser.add_argument('--file-name', help='Nama file output tanpa ekstensi (mis. --file-name komentar_prabowo)')
     parser.add_argument('--resume', action='store_true', help='Continue previous scrape: skip duplicates and append to latest file')
     parser.add_argument('--extension-dir', help='Path to unpacked browser extension dir (e.g. NopeCHA automation build)')
@@ -76,7 +77,7 @@ Examples:
                 'secure': c.get('secure', False),
                 'sameSite': {'no_restriction': 'None', 'lax': 'Lax', 'strict': 'Strict'}.get(str(c.get('sameSite', 'lax')).lower(), 'Lax'),
             })
-        target = args.storage_state or 'x_session.json'
+        target = args.storage_state or f"{os.path.splitext(os.path.basename(args.convert_cookies))[0]}_session.json"
         json.dump({'cookies': out_cookies, 'origins': []}, open(target, 'w'))
         print(f"[CONVERT] Saved {len(out_cookies)} cookies to {target}")
         return
@@ -119,7 +120,7 @@ Examples:
                             start_cursor = int(open(sc_path).read().strip())
                         except Exception:
                             start_cursor = 0
-                ts = TikTokScraper(headless=args.headless, storage_state=args.storage_state, extension_dir=args.extension_dir)
+                ts = TikTokScraper(headless=args.headless, storage_state=args.storage_state, extension_dir=args.extension_dir, min_year=args.min_year)
                 all_data.extend(ts.scrape_comments(args.url, args.max, start_cursor=start_cursor))
                 # write sidecar cursor (always, to support future resume)
                 if all_data and hasattr(ts, 'last_cursor'):
@@ -136,7 +137,7 @@ Examples:
         if args.platform == 'x':
             print("[STARTING] X comments scraper...")
             try:
-                xs = XScraper(headless=args.headless, storage_state=args.storage_state, extension_dir=args.extension_dir)
+                xs = XScraper(headless=args.headless, storage_state=args.storage_state, extension_dir=args.extension_dir, min_year=args.min_year)
                 all_data.extend(xs.scrape_comments(args.url, args.max))
             except Exception as e:
                 print(f"[ERROR] {str(e)}")
@@ -189,6 +190,8 @@ Examples:
     print(f"Max posts per platform: {args.max}")
     print(f"Include comments: {args.include_comments}")
     print(f"Headless: {args.headless}")
+    if args.min_year:
+        print(f"Min year: {args.min_year}")
     print("=" * 60)
     print()
     
@@ -198,7 +201,7 @@ Examples:
     if args.platform in ['x', 'both']:
         print("[STARTING] X (Twitter) scraper...")
         try:
-            x_scraper = XScraper(headless=args.headless, storage_state=args.storage_state, extension_dir=args.extension_dir)
+            x_scraper = XScraper(headless=args.headless, storage_state=args.storage_state, extension_dir=args.extension_dir, min_year=args.min_year)
             if args.comments_only:
                 x_data = x_scraper.search_comments(args.keyword, args.max, args.max_posts)
             else:
@@ -212,7 +215,7 @@ Examples:
     if args.platform in ['tiktok', 'both']:
         print("[STARTING] TikTok scraper...")
         try:
-            tiktok_scraper = TikTokScraper(headless=args.headless, storage_state=args.storage_state, extension_dir=args.extension_dir)
+            tiktok_scraper = TikTokScraper(headless=args.headless, storage_state=args.storage_state, extension_dir=args.extension_dir, min_year=args.min_year)
             if args.comments_only:
                 tiktok_data = tiktok_scraper.search_comments(args.keyword, args.max, args.max_posts)
             else:

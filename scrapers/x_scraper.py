@@ -15,39 +15,68 @@ import sys
 import os
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from utils.helpers import random_delay, clean_text, print_progress
+from utils.helpers import random_delay, clean_text, print_progress, meets_min_year
 from utils.exporter import Exporter
 
 class XScraper:
     # dipakai mode --comments-only (atribut class, init lama tidak diubah)
     stall_limit = 12
 
-    def __init__(self, headless=True, storage_state=None, extension_dir=None):
+    # UA desktop asli: Chromium bawaan Playwright mengirim "HeadlessChrome",
+    # dan X menolak request UA tersebut (halaman kosong / HTTP error).
+    user_agent = ('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
+                  '(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36')
+
+    def __init__(self, headless=True, storage_state=None, extension_dir=None, min_year=None):
         self.headless = headless
         self.storage_state = storage_state
         self.extension_dir = extension_dir
+        self.min_year = min_year
         self.data = []
+
+    def _launch_stealthy(self, p, launch_args=None):
+        """Launch Chromium dengan opsi yang tidak langsung diblokir X.
+
+        - Coba channel 'chrome' (Chrome asli), lalu 'chromium' (build full
+          Playwright). Channel None memakai headless shell yang UA-nya
+          "HeadlessChrome" dan ditolak X (halaman kosong / HTTP error),
+          jadi hanya dipakai sebagai fallback terakhir.
+        - Matikan flag AutomationControlled supaya client hints / feature
+          detection tidak menandai browser sebagai headless.
+        """
+        args = list(launch_args or ['--no-sandbox', '--disable-dev-shm-usage'])
+        if '--disable-blink-features=AutomationControlled' not in args:
+            args.append('--disable-blink-features=AutomationControlled')
+        for channel in ('chrome', 'chromium', None):
+            try:
+                if channel:
+                    return p.chromium.launch(channel=channel, headless=self.headless, args=args)
+                return p.chromium.launch(headless=self.headless, args=args)
+            except Exception:
+                continue
+        raise RuntimeError("Tidak bisa launch Chromium/Chrome untuk X")
+
         
     def search_posts(self, keyword, max_posts=100, include_comments=False):
         """Search for posts on X based on keyword"""
-        print(f"[X] Searching for: '{keyword}' (max {max_posts} posts)")
-        
+        print(f"[X] Searching for: '{keyword}' (max {max_posts} posts)")        
         try:
             with sync_playwright() as p:
                 launch_args = ['--no-sandbox', '--disable-dev-shm-usage']
                 if (not self.headless) and self.extension_dir and os.path.isdir(self.extension_dir):
                     launch_args += [f"--disable-extensions-except={self.extension_dir}", f"--load-extension={self.extension_dir}"]
                     self.headless = False
-                try:
-                    browser = p.chromium.launch(channel='chrome', headless=self.headless, args=launch_args)
-                except Exception:
-                    browser = p.chromium.launch(headless=self.headless, args=launch_args)
+                browser = self._launch_stealthy(p, launch_args)
                 context_kwargs = dict(
-                    viewport={'width': 1280, 'height': 720}
+                    viewport={'width': 1280, 'height': 720},
+                    user_agent=self.user_agent,
                 )
                 if self.storage_state and os.path.exists(self.storage_state):
                     context_kwargs['storage_state'] = self.storage_state
                 context = browser.new_context(**context_kwargs)
+                context.add_init_script(
+                    "Object.defineProperty(navigator, 'webdriver', {get: () => undefined});"
+                )
                 page = context.new_page()
                 
                 # Search URL
@@ -136,6 +165,10 @@ class XScraper:
                                 'comments': []
                             }
                             
+                            # Filter: minimal tahun post (None = waktu tidak diketahui, lolos)
+                            if self.min_year and not meets_min_year(post_data.get('post_time', ''), self.min_year):
+                                continue
+
                             # Check if already collected
                             if tweet_text not in [p['text'] for p in self.data]:
                                 self.data.append(post_data)
@@ -198,16 +231,17 @@ class XScraper:
                 if (not self.headless) and self.extension_dir and os.path.isdir(self.extension_dir):
                     launch_args += [f"--disable-extensions-except={self.extension_dir}", f"--load-extension={self.extension_dir}"]
                     self.headless = False
-                try:
-                    browser = p.chromium.launch(channel='chrome', headless=self.headless, args=launch_args)
-                except Exception:
-                    browser = p.chromium.launch(headless=self.headless, args=launch_args)
+                browser = self._launch_stealthy(p, launch_args)
                 context_kwargs = dict(
-                    viewport={'width': 1280, 'height': 720}
+                    viewport={'width': 1280, 'height': 720},
+                    user_agent=self.user_agent,
                 )
                 if self.storage_state and os.path.exists(self.storage_state):
                     context_kwargs['storage_state'] = self.storage_state
                 context = browser.new_context(**context_kwargs)
+                context.add_init_script(
+                    "Object.defineProperty(navigator, 'webdriver', {get: () => undefined});"
+                )
                 page = context.new_page()
 
                 page.goto(tweet_url, timeout=60000)
@@ -247,6 +281,12 @@ class XScraper:
                         if key in seen:
                             continue
                         seen.add(key)
+                        time_elem = art.find('time')
+                        art_time = (time_elem.get('datetime') or
+                                    (clean_text(link_tag.get_text()) if link_tag else '')) if time_elem or link_tag else ''
+                        # Filter: minimal tahun komentar (None = tidak diketahui, lolos)
+                        if self.min_year and not meets_min_year(art_time, self.min_year):
+                            continue
                         user_elem = art.find('div', {'data-testid': 'User-Name'})
                         username = clean_text(user_elem.get_text()) if user_elem else ''
                         if not username and link_tag:
@@ -258,6 +298,7 @@ class XScraper:
                             'post_url': tweet_url,
                             'username': username,
                             'text': text,
+                            'post_time': art_time,
                             'scraped_at': datetime.now().isoformat(),
                         })
                         print_progress(len(self.data), max_comments, 'x_comments')
@@ -287,14 +328,14 @@ class XScraper:
             launch_args += [f"--disable-extensions-except={self.extension_dir}",
                             f"--load-extension={self.extension_dir}"]
             self.headless = False
-        try:
-            browser = p.chromium.launch(channel='chrome', headless=self.headless, args=launch_args)
-        except Exception:
-            browser = p.chromium.launch(headless=self.headless, args=launch_args)
-        kwargs = dict(viewport={'width': 1280, 'height': 720})
+        browser = self._launch_stealthy(p, launch_args)
+        kwargs = dict(viewport={'width': 1280, 'height': 720}, user_agent=self.user_agent)
         if self.storage_state and os.path.exists(self.storage_state):
             kwargs['storage_state'] = self.storage_state
         context = browser.new_context(**kwargs)
+        context.add_init_script(
+            "Object.defineProperty(navigator, 'webdriver', {get: () => undefined});"
+        )
         page = context.new_page()
         return browser, page
 
@@ -537,6 +578,9 @@ class XScraper:
                     continue
                 if item['text'] == seed.get('text'):
                     continue
+                # Filter: minimal tahun reply/komentar
+                if self.min_year and not meets_min_year(item.get('post_time', ''), self.min_year):
+                    continue
                 key = item['id'] or ('text:' + item['text'])
                 if key in seen:
                     continue
@@ -587,6 +631,9 @@ class XScraper:
                 item = self._cc_extract(art)
                 if not item or not item['id'] or item['id'] in seeds:
                     continue
+                # Filter: minimal tahun post sumber
+                if self.min_year and not meets_min_year(item.get('post_time', ''), self.min_year):
+                    continue
                 item['reply_count'] = self._cc_reply_count(art)
                 seeds[item['id']] = item
             page.evaluate("window.scrollBy(0, window.innerHeight * 1.2)")
@@ -634,7 +681,7 @@ class XScraper:
                 for idx, seed in enumerate(seeds, 1):
                     if len(self.data) >= max_comments:
                         break
-                    print(f"[X] Post {idx}/{len(seeds)}: {seed['url']} (reply≈{seed['reply_count']})")
+                    print(f"[X] Post {idx}/{len(seeds)}: {seed['url']} (reply~{seed['reply_count']})")
                     if not self._cc_load(page, seed['url']):
                         print("[X]   Gagal memuat halaman tweet, lanjut post berikutnya")
                         continue

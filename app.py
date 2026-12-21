@@ -96,6 +96,10 @@ def scrape():
         source_posts = int(form.get('source_posts', 20) or 20)
         file_name = (form.get('file_name') or '').strip()
         url = (form.get('url') or '').strip()
+        try:
+            min_year = int(form.get('min_year', 0) or 0) or None
+        except (TypeError, ValueError):
+            min_year = None
 
         tiktok_state = save_session(form.get('tiktok_cookies', '') or '')
         x_state = save_session(form.get('x_cookies', '') or '')
@@ -117,7 +121,7 @@ def scrape():
                             start_cursor = int(open(sc_path).read().strip())
                         except Exception:
                             start_cursor = 0
-                ts = TikTokScraper(headless=headless, storage_state=tiktok_state, extension_dir=ext_dir)
+                ts = TikTokScraper(headless=headless, storage_state=tiktok_state, extension_dir=ext_dir, min_year=min_year)
                 new_items = ts.scrape_comments(url, max_posts, start_cursor=start_cursor)
                 all_data.extend(new_items)
                 # write sidecar cursor (always)
@@ -129,14 +133,14 @@ def scrape():
                     except Exception:
                         pass
             if platform == 'x':
-                xs = XScraper(headless=headless, storage_state=x_state, extension_dir=ext_dir)
+                xs = XScraper(headless=headless, storage_state=x_state, extension_dir=ext_dir, min_year=min_year)
                 all_data.extend(xs.scrape_comments(url, max_posts))
         else:
             if not keyword:
                 return jsonify({'success': False, 'error': 'Keyword atau URL wajib diisi'}), 400
             if platform in ['x', 'both']:
                 try:
-                    xs = XScraper(headless=headless, storage_state=x_state, extension_dir=ext_dir)
+                    xs = XScraper(headless=headless, storage_state=x_state, extension_dir=ext_dir, min_year=min_year)
                     if comments_only:
                         all_data.extend(xs.search_comments(keyword, max_posts, source_posts))
                     else:
@@ -145,7 +149,7 @@ def scrape():
                     print(f"X scraper error: {e}")
             if platform in ['tiktok', 'both']:
                 try:
-                    ts = TikTokScraper(headless=headless, storage_state=tiktok_state, extension_dir=ext_dir)
+                    ts = TikTokScraper(headless=headless, storage_state=tiktok_state, extension_dir=ext_dir, min_year=min_year)
                     if comments_only:
                         all_data.extend(ts.search_comments(keyword, max_posts, source_posts))
                     else:

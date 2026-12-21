@@ -152,6 +152,7 @@ Dedupe memakai `comment_id` / `reply_id` → `reply_url` / `comment_url` / `url`
 - `--include-comments` : ambil komentar saat search (eksperimental)
 - `--comments-only` : cari post dari keyword lalu ambil komentarnya saja sampai `--max`
 - `--max-posts` : jumlah post/video sumber pada `--comments-only` (default 20)
+- `--min-year` : hanya simpan post/komentar dari tahun ini ke atas, mis. `--min-year 2024`. Waktu tidak diketahui (mis. teks relatif "15 Nov") tetap disimpan.
 - `--file-name` : nama file output tanpa ekstensi
 - `--output` / `-o` : alias lama untuk nama file custom
 - `--storage-state` : path file session cookies
