@@ -76,17 +76,24 @@ if __name__ == "__main__":
         sys.exit(1)
 
     print("\nStep 2: masukkan file cookie untuk setiap keyword (kosongkan jika tidak ada)")
-    print("Contoh: x_session.json,tiktok_session.json,")
+    print("Contoh: tiktok_cookie_session.json   <- satu cookie untuk semua keyword")
+    print("       : x_session.json,tiktok_session.json  <- posisi-per-posisi")
     print("       (kosong = tanpa session untuk keyword tersebut)")
     print("session yang tersedia", [f for f in os.listdir(".") if f.endswith(".json")])
     raw_cookies = input("Cookies: ")
     cookie_list = [c.strip() or None for c in raw_cookies.split(",")]
 
-    # Pasangkan posisi-per-posisi; jika cookie lebih sedikit, sisanya None
-    key_words = []
-    for idx, kw in enumerate(keywords):
-        cookie = cookie_list[idx] if idx < len(cookie_list) else None
-        key_words.append((kw, cookie))
+    # Jika cuma satu cookie yang diisi, terapkan ke semua keyword
+    # Jika lebih dari satu, cocokkan posisi-per-posisi
+    non_none_cookies = [c for c in cookie_list if c]
+    if len(non_none_cookies) == 1:
+        cookies_for_all = non_none_cookies[0]
+        key_words = [(kw, cookies_for_all) for kw in keywords]
+    else:
+        key_words = []
+        for idx, kw in enumerate(keywords):
+            cookie = cookie_list[idx] if idx < len(cookie_list) else None
+            key_words.append((kw, cookie))
 
     print("\nPasangan yang akan diproses:")
     for kw, ck in key_words:

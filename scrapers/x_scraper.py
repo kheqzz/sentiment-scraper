@@ -72,7 +72,9 @@ class XScraper:
                     user_agent=self.user_agent,
                 )
                 if self.storage_state and os.path.exists(self.storage_state):
-                    context_kwargs['storage_state'] = self.storage_state
+                    import json
+                    with open(self.storage_state, 'r', encoding='utf-8') as f:
+                        context_kwargs['storage_state'] = json.load(f)
                 context = browser.new_context(**context_kwargs)
                 context.add_init_script(
                     "Object.defineProperty(navigator, 'webdriver', {get: () => undefined});"
@@ -237,7 +239,9 @@ class XScraper:
                     user_agent=self.user_agent,
                 )
                 if self.storage_state and os.path.exists(self.storage_state):
-                    context_kwargs['storage_state'] = self.storage_state
+                    import json
+                    with open(self.storage_state, 'r', encoding='utf-8') as f:
+                        context_kwargs['storage_state'] = json.load(f)
                 context = browser.new_context(**context_kwargs)
                 context.add_init_script(
                     "Object.defineProperty(navigator, 'webdriver', {get: () => undefined});"
@@ -331,7 +335,9 @@ class XScraper:
         browser = self._launch_stealthy(p, launch_args)
         kwargs = dict(viewport={'width': 1280, 'height': 720}, user_agent=self.user_agent)
         if self.storage_state and os.path.exists(self.storage_state):
-            kwargs['storage_state'] = self.storage_state
+            import json
+            with open(self.storage_state, 'r', encoding='utf-8') as f:
+                kwargs['storage_state'] = json.load(f)
         context = browser.new_context(**kwargs)
         context.add_init_script(
             "Object.defineProperty(navigator, 'webdriver', {get: () => undefined});"

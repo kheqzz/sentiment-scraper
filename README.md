@@ -1,7 +1,13 @@
 # Sentiment Scraper Bot
 
 Scraper bot sederhana untuk riset analisis sentimen. Bisa scraping publik dari **X (Twitter)** dan **TikTok** berdasarkan keyword/tema, lalu export jadi **CSV** atau **JSON**.
+## Note
+Web UI not updated yet use cli instead
 
+## How To Use
+1. Cookie editor extension (get the current session)
+2. extract from cookie editor exported files (.json) using command --convert-cookies
+3. start scraping use main.py to single keyword or loop.py to multiple keyword 
 ## Fitur
 
 - Scrape postingan publik dari X dan TikTok

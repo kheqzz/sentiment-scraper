@@ -44,7 +44,9 @@ class TikTokScraper:
                     user_agent='Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
                 )
                 if self.storage_state and os.path.exists(self.storage_state):
-                    context_kwargs['storage_state'] = self.storage_state
+                    import json
+                    with open(self.storage_state, 'r', encoding='utf-8') as f:
+                        context_kwargs['storage_state'] = json.load(f)
                 context = browser.new_context(**context_kwargs)
                 page = context.new_page()
                 page.add_init_script("Object.defineProperty(navigator, 'webdriver', {get: () => undefined})")
