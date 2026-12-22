@@ -8,6 +8,9 @@ Web UI not updated yet use cli instead
 1. Cookie editor extension (get the current session)
 2. extract from cookie editor exported files (.json) using command --convert-cookies
 3. start scraping use main.py to single keyword or loop.py to multiple keyword 
+
+## Known issues
+- when using tiktok scrape need manual approval (detected as bot)
 ## Fitur
 
 - Scrape postingan publik dari X dan TikTok
